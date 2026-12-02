@@ -5,6 +5,7 @@ The runtime password is supplied through RUNTIME_DATABASE_PASSWORD.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 
@@ -30,12 +31,12 @@ def main() -> None:
             if requested_role == owner:
                 raise SystemExit("Runtime role must not be the migration/database owner.")
 
-            # Never ALTER an existing role. Managed Postgres commonly protects
-            # provider-owned roles, and even a role with apparently safe flags
-            # may not be alterable by the database owner. Reuse only an already
-            # provisioned, non-elevated login with no inherited memberships;
-            # otherwise select a fresh deterministic suffix and CREATE ROLE.
-            role = requested_role
+            # Derive a stable, password-versioned login name. Never ALTER an
+            # existing role: managed Postgres protects provider roles, and a
+            # role may be visible in pg_roles without being alterable here.
+            # A password rotation naturally selects a new role name.
+            suffix = "_r" + hashlib.sha256(password.encode("utf-8")).hexdigest()[:10]
+            role = requested_role[: 63 - len(suffix)] + suffix
             counter = 1
             while True:
                 cur.execute(
@@ -62,8 +63,8 @@ def main() -> None:
                 if flags == (True, False, False, False, False, False) and memberships == 0:
                     break
 
-                suffix = "_app" if counter == 1 else f"_app{counter}"
-                role = requested_role[: 63 - len(suffix)] + suffix
+                extra = f"_r{hashlib.sha256(password.encode('utf-8')).hexdigest()[:8]}_{counter}"
+                role = requested_role[: 63 - len(extra)] + extra
                 counter += 1
 
             cur.execute(
