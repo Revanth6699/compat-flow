@@ -5,6 +5,7 @@ The runtime password is supplied through RUNTIME_DATABASE_PASSWORD.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 
@@ -30,41 +31,41 @@ def main() -> None:
             if requested_role == owner:
                 raise SystemExit("Runtime role must not be the migration/database owner.")
 
-            role = requested_role
-            cur.execute("SELECT rolsuper FROM pg_roles WHERE rolname = %s", (role,))
-            existing = cur.fetchone()
-            if existing and existing[0]:
-                # Managed Postgres providers may prohibit altering a pre-existing
-                # superuser role. Never try to downgrade it; create a separate,
-                # least-privilege login instead.
-                suffix = "_app"
-                role = requested_role[: 63 - len(suffix)] + suffix
-                counter = 2
-                while True:
-                    cur.execute("SELECT rolsuper FROM pg_roles WHERE rolname = %s", (role,))
-                    fallback = cur.fetchone()
-                    if fallback is None or not fallback[0]:
-                        break
-                    suffix = f"_app{counter}"
-                    role = requested_role[: 63 - len(suffix)] + suffix
-                    counter += 1
+            # Derive a stable, password-versioned login name. Never ALTER an
+            # existing role: managed Postgres protects provider roles, and a
+            # role may be visible in pg_roles without being alterable here.
+            # A password rotation naturally selects a new role name.
+            suffix = "_r" + hashlib.sha256(password.encode("utf-8")).hexdigest()[:10]
+            role = requested_role[: 63 - len(suffix)] + suffix
+            counter = 1
+            while True:
+                cur.execute(
+                    "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, "
+                    "rolreplication, rolbypassrls FROM pg_roles WHERE rolname = %s",
+                    (role,),
+                )
+                flags = cur.fetchone()
+                if flags is None:
+                    cur.execute(
+                        sql.SQL(
+                            "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                            "NOREPLICATION NOBYPASSRLS PASSWORD {}"
+                        ).format(sql.Identifier(role), sql.Literal(password))
+                    )
+                    break
 
-            cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,))
-            exists = cur.fetchone() is not None
-            if exists:
                 cur.execute(
-                    sql.SQL(
-                        "ALTER ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
-                        "NOREPLICATION NOBYPASSRLS PASSWORD {}"
-                    ).format(sql.Identifier(role), sql.Literal(password))
+                    "SELECT count(*) FROM pg_auth_members m "
+                    "JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = %s",
+                    (role,),
                 )
-            else:
-                cur.execute(
-                    sql.SQL(
-                        "CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
-                        "NOREPLICATION NOBYPASSRLS PASSWORD {}"
-                    ).format(sql.Identifier(role), sql.Literal(password))
-                )
+                memberships = cur.fetchone()[0]
+                if flags == (True, False, False, False, False, False) and memberships == 0:
+                    break
+
+                extra = f"_r{hashlib.sha256(password.encode('utf-8')).hexdigest()[:8]}_{counter}"
+                role = requested_role[: 63 - len(extra)] + extra
+                counter += 1
 
             cur.execute(
                 sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
@@ -100,16 +101,15 @@ def main() -> None:
                 ).format(sql.Identifier(owner), sql.Identifier(role))
             )
             cur.execute(
-                "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls "
+                "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls "
                 "FROM pg_roles WHERE rolname = %s",
                 (role,),
             )
             flags = cur.fetchone()
-            if flags != (False, False, False, False, False):
-                raise RuntimeError(f"Runtime role retains elevated attributes: {flags!r}")
+            if flags != (True, False, False, False, False, False):
+                raise RuntimeError(f"Runtime role retains elevated or invalid attributes: {flags!r}")
             cur.execute(
                 "SELECT count(*) FROM pg_auth_members m "
-                "JOIN pg_roles r ON r.oid = m.roleid "
                 "JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = %s",
                 (role,),
             )
