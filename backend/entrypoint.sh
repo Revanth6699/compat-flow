@@ -12,8 +12,9 @@ run_database_migrations() {
         exit 1
     fi
     export MIGRATION_DATABASE_URL
-    echo "Applying Alembic migrations with the dedicated migration connection."
-    alembic upgrade head
+
+    # Provision first so Settings sees a restricted DATABASE_URL even when
+    # Alembic imports application configuration before opening its owner URL.
     echo "Provisioning least-privilege runtime database role."
     RUNTIME_DATABASE_ROLE="$(python ./scripts/bootstrap_runtime_role.py)"
     export RUNTIME_DATABASE_ROLE
@@ -34,6 +35,10 @@ print(url.set(
 PY
 )"
     export DATABASE_URL
+
+    echo "Applying Alembic migrations with the dedicated migration connection."
+    alembic upgrade head
+    # Do not pass the owner credential into the long-lived API process.
     unset MIGRATION_DATABASE_URL
 }
 
