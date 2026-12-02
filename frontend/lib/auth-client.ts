@@ -36,19 +36,43 @@ function config() {
   if (!supabaseUrl || !supabaseAnonKey) throw new Error("Authentication is not configured. Set the public Supabase URL and anon key.");
   return { url: supabaseUrl.replace(/\/$/, ""), key: supabaseAnonKey };
 }
+const AUTH_REQUEST_TIMEOUT_MS = 10_000;
+const API_REQUEST_TIMEOUT_MS = 30_000;
+const LONG_API_REQUEST_TIMEOUT_MS = 120_000;
+
+class AuthRequestError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "AuthRequestError";
+    this.status = status;
+  }
+}
+
 async function authRequest<T>(path: string, body?: unknown, token?: string): Promise<T> {
   const { url, key } = config();
-  const response = await fetch(`${url}/auth/v1/${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { apikey: key, "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = data.msg || data.message || data.error_description || data.error || "Authentication request failed.";
-    throw new Error(String(message));
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${url}/auth/v1/${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { apikey: key, "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = data.msg || data.message || data.error_description || data.error || "Authentication request failed.";
+      throw new AuthRequestError(response.status, String(message));
+    }
+    return data as T;
+  } catch (cause) {
+    if (cause instanceof AuthRequestError) throw cause;
+    if (controller.signal.aborted) throw new Error("Authentication service timed out. Please retry.");
+    throw cause;
+  } finally {
+    window.clearTimeout(timeout);
   }
-  return data as T;
 }
 function applySession(session: AuthSession) {
   profileRequest = null; profileCache = null; profileCachedAt = 0;
@@ -194,12 +218,15 @@ export async function restoreSession() {
   try {
     const session = await authRequest<AuthSession>("token?grant_type=refresh_token", { refresh_token: refreshToken });
     applySession(session);
-  } catch {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    localStorage.removeItem(EXPIRY_KEY);
-    accessToken = null; currentUser = null; accessTokenExpiresAt = 0; notify();
+  } catch (cause) {
+    // Preserve credentials on transient network failures; clear only rejected tokens.
+    if (cause instanceof AuthRequestError && [400, 401, 403].includes(cause.status)) {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      localStorage.removeItem(EXPIRY_KEY);
+      accessToken = null; currentUser = null; accessTokenExpiresAt = 0; notify();
+    }
   }
 }
 export function setSessionFromCallback(session: AuthSession) { applySession(session); }
@@ -232,20 +259,34 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     }
   }
   if (!accessToken) throw new Error("Sign in is required to access this resource.");
-  let response: Response;
   const apiUrl = `${API_BASE.replace(/\/$/, "")}${path}`;
+  const isLongOperation = /\/(imports?|uploads?|connectors?)\//i.test(path) || /\/(preview|commit|validate)(\/|$)/i.test(path);
+  const timeoutMs = isLongOperation ? LONG_API_REQUEST_TIMEOUT_MS : API_REQUEST_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const externalSignal = init.signal;
+  const abortFromCaller = () => controller.abort();
+  if (externalSignal?.aborted) controller.abort();
+  else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
   try {
-    response = await fetch(apiUrl, {
+    const response = await fetch(apiUrl, {
       ...init,
+      signal: controller.signal,
       headers: { ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...init.headers, Authorization: `Bearer ${accessToken}` },
     });
-  } catch {
+    if (response.status === 204) return undefined as T;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new ApiRequestError(response.status, data.detail || data.message || "The request could not be completed.");
+    return data as T;
+  } catch (cause) {
+    if (cause instanceof ApiRequestError) throw cause;
+    if (controller.signal.aborted && !externalSignal?.aborted) throw new Error(`The backend request timed out after ${Math.round(timeoutMs / 1000)} seconds. Please retry.`);
+    if (externalSignal?.aborted) throw cause;
     throw new Error(`CompatFlow could not reach its backend API (${API_BASE || "API base URL is empty"}). Check the backend deployment, NEXT_PUBLIC_API_BASE_URL and CORS configuration.`);
+  } finally {
+    window.clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", abortFromCaller);
   }
-  if (response.status === 204) return undefined as T;
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiRequestError(response.status, data.detail || data.message || "The request could not be completed.");
-  return data as T;
 }
 
 

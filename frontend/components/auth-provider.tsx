@@ -26,7 +26,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       else update();
     };
     window.addEventListener("storage", handleStorage);
-    restoreSession().finally(() => { if (active) { update(); setLoading(false); } });
+    // Always release protected routes even if browser storage or auth recovery fails.
+    void restoreSession().catch(() => undefined).finally(() => { if (active) { update(); setLoading(false); } });
     return () => {
       active = false;
       unsubscribe();
