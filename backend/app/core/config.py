@@ -42,10 +42,6 @@ class Settings(BaseSettings):
     sftp_known_hosts_path: str = ""
     connector_rate_limit_per_minute: int = 20
 
-    razorpay_key_id: str = ""
-    razorpay_key_secret: str = ""
-    razorpay_webhook_secret: str = ""
-    razorpay_plan_ids_json: str = "{}"
 
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
