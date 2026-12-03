@@ -29,8 +29,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("UPDATE users SET account_type = 'subscriber' WHERE account_type = 'customer'")
     op.drop_constraint("ck_users_account_type", "users", type_="check")
+    op.execute("UPDATE users SET account_type = 'subscriber' WHERE account_type = 'customer'")
     op.create_check_constraint(
         "ck_users_account_type",
         "users",
