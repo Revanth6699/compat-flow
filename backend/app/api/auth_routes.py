@@ -132,7 +132,7 @@ def create_organization_for_current_user(
         email=identity.email,
         role="admin",
         is_active=True,
-        account_type="demo",
+        account_type="customer",
     )
     db.add(organization)
     db.add(profile)
