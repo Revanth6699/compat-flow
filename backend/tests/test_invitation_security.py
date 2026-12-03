@@ -317,11 +317,11 @@ def test_postgres_invitation_lifecycle_and_cross_tenant_boundaries(monkeypatch):
         assert created_a.status_code == 201, created_a.text
         invitation_a = created_a.json()
 
-        over_limit = client.post("/api/v1/invitations", json={
+        additional_invitation = client.post("/api/v1/invitations", json={
             "email": f"extra-member-{uuid4().hex[:8]}@example.com",
             "role": "viewer",
         })
-        assert over_limit.status_code == 201, over_limit.text
+        assert additional_invitation.status_code == 201, additional_invitation.text
 
         app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
             identity=SupabaseIdentity(owner_b.auth_user_id, owner_b.email, "owner-b-token"),
