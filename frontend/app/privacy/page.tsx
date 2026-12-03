@@ -55,8 +55,6 @@ export default function PrivacyPage() {
               <p>We do not sell personal information. We do not use uploaded catalog information to advertise third-party products. You are responsible for ensuring that you have the right to upload and process information supplied to CompatFlow, including information relating to other people.</p>
             </section>
             <section id="payments">
-              <h2>4. Subscriptions and payments</h2>
-              <p>When paid subscriptions are available, payments and recurring billing are processed through Razorpay or another payment method expressly identified at checkout. The payment provider may collect and process payment credentials, verification data and transaction information under its own privacy terms. CompatFlow receives payment and subscription references needed to activate access, reconcile billing, handle support requests and maintain financial records.</p>
               <p>We do not store full payment-card numbers, CVV values, UPI PINs or internet-banking passwords. Do not send these details to us through email, contact forms or support messages.</p>
             </section>
             <section id="storage">
