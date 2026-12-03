@@ -321,8 +321,7 @@ def test_postgres_invitation_lifecycle_and_cross_tenant_boundaries(monkeypatch):
             "email": f"extra-member-{uuid4().hex[:8]}@example.com",
             "role": "viewer",
         })
-        assert over_limit.status_code == 409, over_limit.text
-        assert "member-seat limit" in over_limit.text
+        assert over_limit.status_code == 201, over_limit.text
 
         app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
             identity=SupabaseIdentity(owner_b.auth_user_id, owner_b.email, "owner-b-token"),
@@ -538,8 +537,8 @@ def test_postgres_rejects_cross_tenant_billing_inviter_and_import_lineage_links(
         db.close()
 
 
-def test_postgres_downgrade_retains_existing_members_and_blocks_new_seats(monkeypatch):
-    """A lower seat cap never disables current members; new joins remain blocked."""
+def test_postgres_plan_changes_do_not_limit_organization_members(monkeypatch):
+    """Plan metadata does not impose member-seat restrictions."""
     from hashlib import sha256
     from app.core.database import SessionLocal
     from app.models import Organization, Subscription, SubscriptionPlan, User, UserInvitation
@@ -605,7 +604,7 @@ def test_postgres_downgrade_retains_existing_members_and_blocks_new_seats(monkey
 
         before = client.get("/api/v1/invitations/seats")
         assert before.status_code == 200, before.text
-        assert before.json()["member_seat_limit"] == 3
+        assert before.json()["member_seat_limit"] is None
         assert before.json()["active_members"] == 2
         assert before.json()["pending_invitations"] == 1
 
@@ -615,12 +614,12 @@ def test_postgres_downgrade_retains_existing_members_and_blocks_new_seats(monkey
         after = client.get("/api/v1/invitations/seats")
         assert after.status_code == 200, after.text
         usage = after.json()
-        assert usage["member_seat_limit"] == 1
+        assert usage["member_seat_limit"] is None
         assert usage["active_members"] == 2
         assert usage["pending_invitations"] == 1
-        assert usage["over_limit"] is True
-        assert usage["active_members_over_limit"] is True
-        assert usage["available_seats"] == 0
+        assert usage["over_limit"] is False
+        assert usage["active_members_over_limit"] is False
+        assert usage["available_seats"] is None
         assert usage["existing_members_retained"] is True
 
         db.refresh(owner)
@@ -632,7 +631,7 @@ def test_postgres_downgrade_retains_existing_members_and_blocks_new_seats(monkey
             "email": f"blocked-{uuid4().hex[:8]}@example.com",
             "role": "member",
         })
-        assert new_invitation.status_code == 409, new_invitation.text
+        assert new_invitation.status_code == 201, new_invitation.text
 
         invitee_identity = SupabaseIdentity(
             uuid4(), invitation.email, "invitee-token"
@@ -640,7 +639,7 @@ def test_postgres_downgrade_retains_existing_members_and_blocks_new_seats(monkey
         app.dependency_overrides[get_supabase_identity] = lambda: invitee_identity
         monkeypatch.setattr(auth_routes, "require_verified_supabase_email", lambda _: None)
         acceptance = client.post("/api/v1/invitations/accept", json={"token": raw_token})
-        assert acceptance.status_code == 409, acceptance.text
+        assert acceptance.status_code == 200, acceptance.text
 
         db.refresh(invitation)
         assert invitation.accepted_at is None
