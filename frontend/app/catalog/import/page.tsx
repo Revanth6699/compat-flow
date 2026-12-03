@@ -63,14 +63,14 @@ type PreviewResponse = {
 
 export default function CatalogImportPage() {
   const { user, loading: authLoading } = useAuth();
-  const [accessResult, setAccessResult] = useState<{ email: string; type: "demo" | "subscription" | "none"; maxUploadBytes: number | null } | null>(null);
+  const [accessResult, setAccessResult] = useState<{ email: string; type: "demo" | "authenticated" | "none"; maxUploadBytes: number | null } | null>(null);
   const email = user?.email?.toLowerCase() || "";
   const accessType = !email ? "none" : accessResult?.email === email ? accessResult.type : "checking";
   const demoApproved = accessType === "demo";
   useEffect(() => {
     if (!email) return;
     let active = true;
-    apiRequest<{ allowed: boolean; access_type: "demo" | "subscription" | "none"; max_upload_bytes?: number | null }>("/api/v1/demo-access")
+    apiRequest<{ allowed: boolean; access_type: "demo" | "authenticated" | "none"; max_upload_bytes?: number | null }>("/api/v1/demo-access")
       .then((data) => { if (active) setAccessResult({ email, type: data.allowed ? data.access_type : "none", maxUploadBytes: data.max_upload_bytes ?? null }); })
       .catch(() => { if (active) setAccessResult({ email, type: "none", maxUploadBytes: null }); });
     return () => { active = false; };
@@ -95,7 +95,7 @@ export default function CatalogImportPage() {
     const allowed = demoApproved ? ["csv", "xlsx", "xls"] : ["csv", "xlsx", "xls", "json", "xml"];
     if (!allowed.includes(extension ?? "")) {
       setFile(null);
-      setError(demoApproved ? "Approved demo supports CSV, XLSX and XLS only." : "Supported formats: CSV, XLSX, XLS, JSON and XML. Your plan determines which formats you can process.");
+      setError(demoApproved ? "Approved demo supports CSV, XLSX and XLS only." : "Supported formats: CSV, XLSX, XLS, JSON and XML. Your organization can process supported catalog formats.");
       return;
     }
     const maxUploadBytes = accessResult?.email === email ? accessResult.maxUploadBytes : null;
@@ -352,17 +352,17 @@ export default function CatalogImportPage() {
       <section className="panel import-panel">
         <div className="eyebrow">RESTRICTED WORKSPACE</div>
         <h1>Demo access is not public</h1>
-        <p>Submit a demo request. If approved, create an account or sign in with the same email address to use the upload workflow. Subscribed customers can sign in to access their plan features.</p>
+        <p>Submit a demo request. If approved, create an account or sign in with the same email address to use the upload workflow. Sign in to use the full catalog workflow.</p>
         <div className="import-actions"><a className="button" href="/contact?intent=demo">Request demo access</a><a className="button button-secondary" href="/sign-in">Sign in</a></div>
       </section>
     </div></main>
   );
-  if (accessType === "checking") return <main id="main" className="page"><div className="container"><BrandedLoading label="Checking upload access" detail="Confirming your demo approval or active subscription." /></div></main>;
+  if (accessType === "checking") return <main id="main" className="page"><div className="container"><BrandedLoading label="Checking upload access" detail="Checking your authenticated workspace access." /></div></main>;
   if (accessType === "none") return (
     <main id="main" className="page"><div className="container">
       <section className="panel import-panel"><div className="eyebrow">UPLOAD ACCESS REQUIRED</div><h1>Your account does not have upload access</h1>
-        <p>Demo uploads are available only after an operator approves your request. Subscribed organizations can use the features included in their active plan.</p>
-        <div className="import-actions"><a className="button" href="/contact?intent=demo">Request demo access</a><a className="button button-secondary" href="/pricing">View plans</a></div>
+        <p>Sign in to your organization workspace to use catalog uploads.</p>
+        <div className="import-actions"><a className="button" href="/contact?intent=demo">Request demo access</a><a className="button button-secondary" href="/sign-in">Sign in</a></div>
       </section>
     </div></main>
   );
@@ -379,9 +379,9 @@ export default function CatalogImportPage() {
 
         <section className="panel import-panel">
           <h2>Multi-industry catalog validation</h2>
-          <p className="import-description">{demoApproved ? "Approved demo: CSV, XLS and XLSX · Maximum 5 MB per file." : `Your plan: ${((accessResult?.maxUploadBytes ?? 0) / (1024 * 1024)).toLocaleString()} MB per file.`}</p>
+          <p className="import-description">{demoApproved ? "Approved demo: CSV, XLS and XLSX · Maximum 5 MB per file." : `Maximum file size: ${((accessResult?.maxUploadBytes ?? 0) / (1024 * 1024)).toLocaleString()} MB.`}</p>
           <div className="import-description">
-            {demoApproved ? "Approved demo access is stateless and does not save uploaded files." : "CompatFlow detects common supplier product fields and applies the validation features available on your plan."}
+            {demoApproved ? "Approved demo access is stateless and does not save uploaded files." : "CompatFlow detects common supplier product fields and applies the available validation workflow."}
           </div>
           <p className="import-description">Files are validated in memory. This preview does not save files or commit records to your organization catalog.</p>
           {demoApproved && <p className="column-hint">Non-product datasets are profiled using their actual columns; CompatFlow will not label them as invalid product catalogs or invent a product quality score.</p>}
@@ -426,7 +426,7 @@ export default function CatalogImportPage() {
           <button className="button" type="button" onClick={confirmIndustryProfile} disabled={loading}>{loading ? "Validating…" : "Validate with selected profile"}</button>
         </section>}
         {(!industryResult || industryResult.profile_id) && <UnifiedImportReport datasetResult={datasetResult} industryResult={industryResult} multiResult={multiResult} result={result} onDownloadCsv={downloadReport} onDownloadJson={downloadProfileJson} onPrint={printReport} />}
-        {accessType !== "subscription" && <p className="import-disclaimer">Demonstration only. Do not upload confidential supplier files, personal information or production catalog data.</p>}
+        {accessType === "demo" && <p className="import-disclaimer">Demonstration only. Do not upload confidential supplier files, personal information or production catalog data.</p>}
       </div>
     </main>
   );
