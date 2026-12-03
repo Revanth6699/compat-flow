@@ -58,7 +58,7 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(32), default="member")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Separates demo accounts from paying customer accounts; role remains authorization-only.
+    # Distinguishes approved demo accounts from regular organization accounts; role remains authorization-only.
     account_type: Mapped[str] = mapped_column(String(20), nullable=False, default="demo", server_default="demo")
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
