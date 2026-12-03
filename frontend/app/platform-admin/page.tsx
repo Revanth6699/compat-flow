@@ -7,9 +7,9 @@ import { apiRequest, getCurrentProfile } from "@/lib/auth-client";
 import { BrandedLoading, LoadingMetricCards, LoadingSkeleton } from "@/components/branded-loading";
 
 type Overview = {
-  users: number; active_users: number; organizations: number; subscriptions: number; active_subscriptions: number; reviews: number;
+  users: number; active_users: number; organizations: number; reviews: number;
   demo_requests: number; pending_demo_requests: number; approved_demo_requests: number;
-  complaints: number | null; complaints_note: string; subscription_usage: number | null; subscription_usage_note: string;
+  complaints: number | null; complaints_note: string;
 };
 type AdminReview = { id: string; display_name: string; rating: number; comment: string; created_at: string; organization_id: string; user_id: string; is_published: boolean; };
 type DemoRequest = {
@@ -20,7 +20,6 @@ type DemoRequest = {
 const metricCards = (data: Overview) => [
   { label: "Total users", value: data.users, note: `${data.active_users.toLocaleString()} active`, accent: "blue" },
   { label: "Organizations", value: data.organizations, note: "Registered workspaces", accent: "teal" },
-  { label: "Subscriptions", value: data.subscriptions, note: `${data.active_subscriptions.toLocaleString()} active plans`, accent: "purple" },
   { label: "Demo requests", value: data.demo_requests, note: `${data.pending_demo_requests.toLocaleString()} awaiting review`, accent: "amber" },
   { label: "Approved demos", value: data.approved_demo_requests, note: "Access granted", accent: "green" },
   { label: "Customer reviews", value: data.reviews, note: "Published feedback", accent: "slate" },
@@ -173,10 +172,6 @@ export default function PlatformAdminPage() {
               <div style={{ display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12, paddingBottom: 12, borderBottom: "1px solid #EEF2F6" }}>
                   <div><strong style={{ display: "block", color: "#334155", fontSize: 12 }}>Complaints & support</strong><span style={{ color: "#94A3B8", fontSize: 11 }}>{overview?.complaints_note || "Tracking is not implemented yet."}</span></div>
-                  <span style={{ alignSelf: "center", color: "#94A3B8", fontSize: 10, fontWeight: 750 }}>PLANNED</span>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-                  <div><strong style={{ display: "block", color: "#334155", fontSize: 12 }}>Subscription usage</strong><span style={{ color: "#94A3B8", fontSize: 11 }}>{overview?.subscription_usage_note || "Usage metering is not implemented yet."}</span></div>
                   <span style={{ alignSelf: "center", color: "#94A3B8", fontSize: 10, fontWeight: 750 }}>PLANNED</span>
                 </div>
               </div>
