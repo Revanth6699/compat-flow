@@ -5,13 +5,10 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiRequest, signUp } from "@/lib/auth-client";
 
-const selectablePlans = new Set(["starter", "growth", "business"]);
 
 function SignUpForm() {
   const search = useSearchParams();
   const router = useRouter();
-  const requestedPlan = search.get("plan")?.toLowerCase() || "";
-  const selectedPlan = selectablePlans.has(requestedPlan) ? requestedPlan : "";
   const nextParam = search.get("next");
   const next = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
     ? nextParam
@@ -44,12 +41,12 @@ function SignUpForm() {
       }
       setMessage(isInvitationFlow
         ? "Account created. Check your email, confirm your address, and then accept the organization invitation."
-        : `Account created. Check your email and confirm your address. Your ${selectedPlan ? selectedPlan.charAt(0).toUpperCase()+selectedPlan.slice(1)+" plan selection" : "workspace setup"} will continue automatically after confirmation.`);
+        : `Account created. Check your email and confirm your address. Your workspace setup will continue automatically after confirmation.`);
     } catch(e) { setError(e instanceof Error?e.message:"Could not create your account."); }
     finally { setBusy(false); }
   }
   return <main id="main" className="auth-shell"><section className="auth-card">
-    <span className="eyebrow">GET STARTED</span><h1>{isInvitationFlow ? "Create your invited account" : "Create your account"}</h1><p className="auth-intro">{isInvitationFlow ? "Create an account using the email address that received the invitation. After confirming your email, you can join the inviting organization." : <>Create your account and company workspace. {selectedPlan ? `Your ${selectedPlan.charAt(0).toUpperCase()+selectedPlan.slice(1)} plan choice will be kept through registration.` : "You will be the organization admin and can invite employees after setup."} Your email must be verified before workspace access is activated.</>}</p>
+    <span className="eyebrow">GET STARTED</span><h1>{isInvitationFlow ? "Create your invited account" : "Create your account"}</h1><p className="auth-intro">{isInvitationFlow ? "Create an account using the email address that received the invitation. After confirming your email, you can join the inviting organization." : <>Create your account and company workspace. "You will be the organization admin and can invite employees after setup." Your email must be verified before workspace access is activated.</>}</p>
     <form className="auth-form" onSubmit={submit}>
       <label htmlFor="signup-name">Full name</label><input id="signup-name" type="text" autoComplete="name" minLength={2} maxLength={100} required value={fullName} onChange={e=>setFullName(e.target.value)} />
       {!isInvitationFlow && <><label htmlFor="signup-organization">Organization name</label><input id="signup-organization" type="text" minLength={2} maxLength={160} required value={organizationName} onChange={e=>setOrganizationName(e.target.value)} />
