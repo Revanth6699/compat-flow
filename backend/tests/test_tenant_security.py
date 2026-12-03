@@ -313,7 +313,7 @@ def test_postgres_enforces_live_tenant_isolation_and_viewer_permissions():
         email=f"tenant-owner-{uuid4().hex[:8]}@example.test",
         role="member",
         is_active=True,
-        account_type="subscriber",
+        account_type="customer",
     )
     plan = SubscriptionPlan(
         code=plan_code,
@@ -377,7 +377,7 @@ def test_postgres_enforces_live_tenant_isolation_and_viewer_permissions():
             email=f"tenant-viewer-{uuid4().hex[:8]}@example.test",
             role="viewer",
             is_active=True,
-            account_type="subscriber",
+            account_type="customer",
         )
         db.add(viewer)
         db.commit()
@@ -449,7 +449,7 @@ def test_postgres_enforces_tenant_isolation_for_all_catalog_record_types():
             email=f"catalog-owner-{uuid4().hex[:8]}@example.test",
             role="member",
             is_active=True,
-            account_type="subscriber",
+            account_type="customer",
         )
         db.add(owner)
         db.flush()
@@ -670,7 +670,7 @@ def test_postgres_role_permission_matrix_for_catalog_read_and_write():
                 email=f"role-{role}-{uuid4().hex[:8]}@example.test",
                 role=role,
                 is_active=True,
-                account_type="subscriber",
+                account_type="customer",
             )
             users.append(user)
         db.add_all(users)
