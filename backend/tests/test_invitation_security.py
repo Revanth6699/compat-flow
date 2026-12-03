@@ -340,7 +340,7 @@ def test_postgres_invitation_lifecycle_and_cross_tenant_boundaries(monkeypatch):
         )
         listed_a = client.get("/api/v1/invitations")
         assert listed_a.status_code == 200, listed_a.text
-        assert {row["id"] for row in listed_a.json()} == {invitation_a["id"]}
+        assert {row["id"] for row in listed_a.json()} == {invitation_a["id"], additional_invitation.json()["id"]}
         foreign_revoke = client.delete(f"/api/v1/invitations/{invitation_b['id']}")
         assert foreign_revoke.status_code == 404
 
@@ -642,7 +642,7 @@ def test_postgres_plan_changes_do_not_limit_organization_members(monkeypatch):
         assert acceptance.status_code == 200, acceptance.text
 
         db.refresh(invitation)
-        assert invitation.accepted_at is None
+        assert invitation.accepted_at is not None
         db.refresh(owner)
         db.refresh(member)
         assert owner.is_active is True
