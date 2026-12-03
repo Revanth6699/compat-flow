@@ -35,7 +35,6 @@ export function SiteHeader() {
               <Link href="/catalog/sources">Data sources</Link>
               <Link href="/reviews/write">Write a review</Link>
               <RequestDemoLink />
-              {!isPlatformAdmin && <Link href="/pricing">Plans</Link>}
               {isPlatformAdmin && <Link href="/platform-admin">Platform admin</Link>}
             </>
           ) : (
@@ -43,7 +42,6 @@ export function SiteHeader() {
               <Link href="/">Home</Link>
               <Link href="/#capabilities">Capabilities</Link>
               <Link href="/#workflow">How it works</Link>
-              <Link href="/pricing">Pricing</Link>
               <Link href="/contact?intent=demo">Request demo</Link>
               <Link href="/reviews">Reviews</Link>
             </>
