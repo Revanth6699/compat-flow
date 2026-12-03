@@ -15,18 +15,18 @@ const capabilities = [
     number: "02",
     title: "Normalize incoming files",
     description: "Bring supplier files with different column names and structures into a consistent product-data workflow.",
-    status: "Available by plan",
+    status: "Available",
   },
   {
     number: "03",
     title: "Connect source systems",
     description: "Prepare catalog data from approved REST APIs, SFTP locations and SQL Server sources without manual file handoffs.",
-    status: "Connector access by plan",
+    status: "Available",
   },
 ];
 
 const steps = [
-  ["01", "Connect or upload", "Request demo access or use an authenticated workspace to access the input methods included in your plan."],
+  ["01", "Connect or upload", "Sign in to your workspace and upload a supplier catalog or connect a supported data source."],
   ["02", "Validate and inspect", "Review field completeness, duplicate identifiers, rejected records and actionable validation issues."],
   ["03", "Decide what moves forward", "Use the validation output to correct supplier data before it is committed to your catalog workflow."],
 ];
@@ -47,7 +47,7 @@ export default function HomePage() {
             </p>
             <div className="home-hero-actions">
               {user ? <Link className="button" href="/workspace">Open workspace</Link> : <Link className="button" href="/contact?intent=demo">Request demo access</Link>}
-              {user ? <Link className="button button-secondary" href="/catalog/import">Validate catalog</Link> : <Link className="button button-secondary" href="/pricing">Explore plans</Link>}
+              {user ? <Link className="button button-secondary" href="/catalog/import">Validate catalog</Link> : <Link className="button button-secondary" href="/sign-up">Create account</Link>}
               {user && <RequestDemoLink className="button button-secondary" /> }
             </div>
             <p className="home-hero-note">{user ? "You are signed in. Open your workspace to manage your organization and catalog operations." : "Request demo access. Demo access is reviewed and granted individually."}</p>
@@ -67,7 +67,7 @@ export default function HomePage() {
                 <article className="home-step"><div className="home-card-number">03 / REVIEW</div><h3>Clear outcomes</h3><p>Issues and next actions</p></article>
               </div>
             </div>
-            <div className="home-visual-footer"><span>Built for product-data operations</span><span>Access depends on plan</span></div>
+            <div className="home-visual-footer"><span>Built for product-data operations</span><span>Organization workspace</span></div>
           </div>
         </div>
       </section>
@@ -133,9 +133,9 @@ export default function HomePage() {
         <div className="container">
           <div className="eyebrow">Move beyond manual supplier checks</div>
           <h2>Bring supplier data into a workflow your team can trust.</h2>
-          <p>Compare plan access or tell us about the catalog workflow you need to support.</p>
+          <p>Create an account to access catalog validation and source integrations.</p>
           <div className="home-hero-actions">
-            <Link className="button" href="/pricing">Compare plans</Link>
+            <Link className="button" href="/sign-up">Create account</Link>
             {!user && <Link className="button button-secondary" href="/contact?intent=demo">Request a guided demo</Link>}
           </div>
         </div>
