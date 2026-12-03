@@ -34,8 +34,6 @@ class FakeDB:
         self.scalar_calls += 1
         if self.scalar_calls == 1:
             return "permission-row" if self.permission_granted else None
-        if self.scalar_calls == 2:
-            return self.subscription
         return None
 
     def get(self, model, key):
