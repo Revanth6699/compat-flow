@@ -564,7 +564,7 @@ def test_postgres_plan_changes_do_not_limit_organization_members(monkeypatch):
             email=f"downgrade-owner-{uuid4().hex[:8]}@example.com",
             role="admin",
             is_active=True,
-            account_type="subscriber",
+            account_type="customer",
         )
         member = User(
             organization_id=organization.id,
@@ -572,7 +572,7 @@ def test_postgres_plan_changes_do_not_limit_organization_members(monkeypatch):
             email=f"downgrade-member-{uuid4().hex[:8]}@example.com",
             role="member",
             is_active=True,
-            account_type="subscriber",
+            account_type="customer",
         )
         db.add_all([owner, member])
         db.flush()
