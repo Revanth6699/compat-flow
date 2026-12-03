@@ -21,7 +21,7 @@ from app.core.database import (
     set_rls_user_email,
     set_rls_platform_admin,
 )
-from app.models import RolePermission, User
+from app.models import DemoAccessRequest, RolePermission, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -186,8 +186,23 @@ def require_plan_feature(feature: str):
 
 
 def require_demo_or_paid_access():
-    """Compatibility dependency: demo approval is not required for authenticated users."""
-    return get_current_user
+    """Allow full customer accounts; keep approval checks only for stateless demo accounts."""
+    def dependency(
+        current: AuthenticatedUser = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> AuthenticatedUser:
+        if getattr(current.profile, "account_type", "demo") != "demo":
+            return current
+        approved = db.scalar(
+            select(DemoAccessRequest.id).where(
+                DemoAccessRequest.email == current.identity.email,
+                DemoAccessRequest.status == "approved",
+            ).limit(1)
+        )
+        if approved is None:
+            raise HTTPException(status_code=403, detail="Approved demo access is required for this stateless preview.")
+        return current
+    return dependency
 
 
 def resolve_import_limits(current: AuthenticatedUser, db: Session) -> dict:
