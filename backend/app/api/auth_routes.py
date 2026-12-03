@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-import json
 from hashlib import sha256
 import secrets
 from uuid import uuid4, UUID
@@ -17,14 +16,12 @@ from app.core.auth import (
     get_current_user,
     get_supabase_identity,
     require_roles,
-    get_active_plan,
     is_platform_admin,
     require_verified_supabase_email,
 )
 from app.core.database import get_db, set_rls_identity, set_rls_organization, set_rls_onboarding, set_rls_user_email
 from app.core.config import settings
-from app.services.razorpay_client import razorpay_request
-from app.models import Organization, Payment, PaymentWebhookEvent, Subscription, SubscriptionPlan, User, UserInvitation
+from app.models import Organization, User, UserInvitation
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 invitation_router = APIRouter(prefix="/invitations", tags=["invitations"])
@@ -37,9 +34,6 @@ class CurrentUserResponse(BaseModel):
     email: str
     role: str
     is_active: bool
-    account_type: str = "demo"
-    plan_code: str | None = None
-    subscription_status: str | None = None
     is_platform_admin: bool = False
 
     model_config = ConfigDict(from_attributes=True)
@@ -88,35 +82,10 @@ def delete_account(
             raise HTTPException(status_code=422, detail="As the organization admin, type DELETE ORGANIZATION to remove the company workspace and all associated data.")
         db.scalar(select(Organization.id).where(Organization.id == profile.organization_id).with_for_update())
         members = list(db.scalars(select(User).where(User.organization_id == profile.organization_id)).all())
-        subscriptions = list(db.scalars(
-            select(Subscription).where(Subscription.organization_id == profile.organization_id).with_for_update()
-        ).all())
-        # Stop provider-side recurring billing before deleting local subscription history.
-        for subscription in subscriptions:
-            if subscription.status in {"canceled", "expired", "incomplete"}:
-                continue
-            if subscription.provider == "razorpay" and subscription.provider_subscription_id:
-                try:
-                    razorpay_request(
-                        "POST",
-                        f"/subscriptions/{subscription.provider_subscription_id}/cancel",
-                        {"cancel_at_cycle_end": False},
-                    )
-                except (httpx.HTTPError, ValueError, RuntimeError):
-                    raise HTTPException(status_code=502, detail="The payment provider could not confirm immediate cancellation. Your organization data has not been deleted.") from None
-            elif subscription.status in {"active", "trialing", "pending", "past_due"}:
-                raise HTTPException(status_code=409, detail="An active external subscription cannot be safely canceled automatically. Contact support before deleting this organization.")
         # Delete every Supabase identity belonging to this organization before removing tenant data.
         for member in members:
             if member.auth_user_id:
                 _delete_supabase_user(member.auth_user_id)
-        db.execute(delete(Payment).where(Payment.organization_id == profile.organization_id))
-        provider_ids = [item.provider_subscription_id for item in subscriptions if item.provider_subscription_id]
-        if provider_ids:
-            for event in db.scalars(select(PaymentWebhookEvent)).all():
-                payload_text = json.dumps(event.payload, default=str)
-                if any(provider_id in payload_text for provider_id in provider_ids):
-                    db.delete(event)
         db.execute(delete(Organization).where(Organization.id == profile.organization_id))
         db.commit()
         return {"deleted": True, "scope": "organization", "deleted_accounts": len(members)}
@@ -214,12 +183,6 @@ class InvitationResponse(BaseModel):
 @router.get("/me", response_model=CurrentUserResponse)
 def get_me(current: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db)):
     profile = current.profile
-    subscription, plan = get_active_plan(current, db)
-    resolved_account_type = "enterprise" if plan and plan.code == "enterprise" else "subscriber" if plan else "demo"
-    if profile.account_type != resolved_account_type:
-        profile.account_type = resolved_account_type
-        db.commit()
-        db.refresh(profile)
     return CurrentUserResponse(
         id=profile.id,
         auth_user_id=current.identity.auth_user_id,
@@ -227,43 +190,13 @@ def get_me(current: AuthenticatedUser = Depends(get_current_user), db: Session =
         email=profile.email,
         role=profile.role,
         is_active=profile.is_active,
-        account_type=resolved_account_type,
-        plan_code=plan.code if plan else None,
-        subscription_status=subscription.status if subscription else None,
         is_platform_admin=is_platform_admin(current),
     )
 
 
-
 def _member_seat_limit(db: Session, organization_id: UUID, current: AuthenticatedUser | None = None) -> int | None:
-    if current is not None and is_platform_admin(current):
-        return None
-    now = datetime.now(timezone.utc)
-    subscription = db.scalar(
-        select(Subscription).where(
-            Subscription.organization_id == organization_id,
-            Subscription.status.in_(("active", "trialing")),
-            Subscription.current_period_end > now,
-        ).order_by(Subscription.created_at.desc())
-    )
-    # An unsubscribed organization gets one seat for its admin only.
-    # Missing entitlement data fails closed; explicit JSON null means unlimited
-    # seats (reserved for the Enterprise plan).
-    if subscription is None:
-        return 1
-    plan = db.get(SubscriptionPlan, subscription.plan_code)
-    if plan is None or not plan.is_active:
-        return 1
-    entitlements = plan.entitlements or {}
-    if "member_seats" not in entitlements:
-        return 1
-    limit = entitlements["member_seats"]
-    if limit is None:
-        return None
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise HTTPException(status_code=503, detail="The subscription member-seat limit is misconfigured.")
-    return limit
-
+    """Organization membership is not restricted by a commercial plan."""
+    return None
 
 def _member_seat_usage(db: Session, organization_id: UUID, current: AuthenticatedUser | None = None) -> dict:
     limit = _member_seat_limit(db, organization_id, current)
@@ -326,7 +259,7 @@ def _ensure_invitation_seat_available(
         raise HTTPException(
             status_code=409,
             detail={
-                "message": "The subscription member-seat limit has been reached.",
+                "message": "The organization member limit has been reached.",
                 "member_seat_limit": limit,
                 "active_members": active_members,
                 "reserved_invitations": reserved_seats,
@@ -339,7 +272,7 @@ def get_member_seat_usage(
     current: AuthenticatedUser = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ):
-    """Report seat usage without disabling existing members after a downgrade."""
+    """Report organization membership; no plan-based seat cap applies."""
     return _member_seat_usage(db, current.profile.organization_id, current)
 
 
