@@ -15,7 +15,7 @@ function SignUpForm() {
   const nextParam = search.get("next");
   const next = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
     ? nextParam
-    : selectedPlan ? `/billing?plan=${selectedPlan}` : "/workspace";
+    : "/workspace";
   const isInvitationFlow = next.split("?")[0] === "/invitations/accept";
   const [fullName,setFullName] = useState(""); const [organizationName,setOrganizationName] = useState(""); const [jobTitle,setJobTitle] = useState(""); const [phone,setPhone] = useState(""); const [companyWebsite,setCompanyWebsite] = useState(""); const [industry,setIndustry] = useState(""); const [teamSize,setTeamSize] = useState(""); const [email,setEmail] = useState(""); const [password,setPassword] = useState(""); const [confirm,setConfirm] = useState("");
   const [message,setMessage] = useState(""); const [error,setError] = useState(""); const [busy,setBusy] = useState(false);
@@ -58,7 +58,7 @@ function SignUpForm() {
       <label htmlFor="signup-website">Company website</label><input id="signup-website" type="url" maxLength={255} value={companyWebsite} onChange={e=>setCompanyWebsite(e.target.value)} placeholder="https://example.com" />
       <label htmlFor="signup-industry">Industry</label><select id="signup-industry" required value={industry} onChange={e=>setIndustry(e.target.value)}><option value="">Select industry</option><option value="ecommerce">Ecommerce / D2C</option><option value="retail">Retail</option><option value="automotive">Automotive / Parts</option><option value="manufacturing">Manufacturing</option><option value="distribution">Wholesale / Distribution</option><option value="technology">Technology / Software</option><option value="other">Other</option></select>
       <label htmlFor="signup-team-size">Team size</label><select id="signup-team-size" required value={teamSize} onChange={e=>setTeamSize(e.target.value)}><option value="">Select team size</option><option value="1">Just me</option><option value="2-5">2–5</option><option value="6-20">6–20</option><option value="21-50">21–50</option><option value="51-200">51–200</option><option value="201+">201+</option></select>
-      <label>Account role</label><p className="auth-intro">Company Owner — the first account manages the organization, billing and employee access.</p></>}
+      <label>Account role</label><p className="auth-intro">Company Admin — the first account manages the organization and employee access.</p></>}
       <label htmlFor="signup-email">Work email</label><input id="signup-email" type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} />
       <label htmlFor="signup-password">Password</label><input id="signup-password" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={e=>setPassword(e.target.value)} />
       <label htmlFor="signup-confirm">Confirm password</label><input id="signup-confirm" type="password" autoComplete="new-password" minLength={10} required value={confirm} onChange={e=>setConfirm(e.target.value)} />
