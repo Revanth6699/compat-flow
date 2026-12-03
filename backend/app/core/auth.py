@@ -21,7 +21,7 @@ from app.core.database import (
     set_rls_user_email,
     set_rls_platform_admin,
 )
-from app.models import DemoAccessRequest, RolePermission, Subscription, SubscriptionPlan, User
+from app.models import RolePermission, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -170,22 +170,8 @@ def require_permission(permission: str):
 
 
 def get_active_plan(current: AuthenticatedUser, db: Session):
-    """Resolve the active subscription for the user's organization."""
-    from datetime import datetime, timezone
-    now = datetime.now(timezone.utc)
-    subscription = db.scalar(
-        select(Subscription).where(
-            Subscription.organization_id == current.profile.organization_id,
-            Subscription.status.in_(("active", "trialing")),
-            Subscription.current_period_end > now,
-        ).order_by(Subscription.created_at.desc())
-    )
-    if subscription is None:
-        return None, None
-    plan = db.get(SubscriptionPlan, subscription.plan_code)
-    if plan is None or not plan.is_active:
-        return None, None
-    return subscription, plan
+    """Subscriptions are not used; retained temporarily for legacy callers."""
+    return None, None
 
 
 def is_platform_admin(current: AuthenticatedUser) -> bool:
@@ -195,85 +181,19 @@ def is_platform_admin(current: AuthenticatedUser) -> bool:
 
 
 def require_plan_feature(feature: str):
-    def dependency(
-        current: AuthenticatedUser = Depends(get_current_user),
-        db: Session = Depends(get_db),
-    ) -> AuthenticatedUser:
-        if is_platform_admin(current):
-            return current
-        subscription, plan = get_active_plan(current, db)
-        if subscription is None or plan is None:
-            raise HTTPException(status_code=402, detail="An active CompatFlow subscription is required to access this feature.")
-        if not bool((plan.entitlements or {}).get(feature, False)):
-            raise HTTPException(status_code=403, detail={
-                "message": "This feature is not included in your current subscription plan.",
-                "current_plan": plan.code,
-                "required_feature": feature,
-                "upgrade_url": "/pricing",
-            })
-        return current
-    return dependency
+    """Compatibility dependency: all authenticated organizations have product access."""
+    return get_current_user
 
 
 def require_demo_or_paid_access():
-    """Allow only a current paid CSV entitlement or an explicitly approved demo email."""
-    def dependency(
-        current: AuthenticatedUser = Depends(get_current_user),
-        db: Session = Depends(get_db),
-    ) -> AuthenticatedUser:
-        if is_platform_admin(current):
-            return current
-        subscription, plan = get_active_plan(current, db)
-        if subscription is not None and plan is not None and bool((plan.entitlements or {}).get("csv_validation", False)):
-            return current
-        approved = db.scalar(
-            select(DemoAccessRequest.id).where(
-                DemoAccessRequest.email == current.identity.email,
-                DemoAccessRequest.status == "approved",
-            ).limit(1)
-        )
-        if approved is None:
-            raise HTTPException(status_code=403, detail="Approved demo access or an active CSV-validation subscription is required.")
-        return current
-    return dependency
+    """Compatibility dependency: demo approval is not required for authenticated users."""
+    return get_current_user
 
 
 def resolve_import_limits(current: AuthenticatedUser, db: Session) -> dict:
-    """Resolve per-file upload limits from the authenticated account's actual access."""
-    if is_platform_admin(current):
-        return {"access_type": "subscription", "max_records": settings.import_max_records, "max_upload_bytes": settings.import_max_upload_bytes}
-
-    subscription, plan = get_active_plan(current, db)
-    if subscription is not None and plan is not None and any(
-        bool((plan.entitlements or {}).get(feature, False))
-        for feature in ("csv_validation", "supplier_catalogs")
-    ):
-        entitlements = plan.entitlements or {}
-        max_upload_bytes = entitlements.get("upload_max_bytes")
-        if (
-            not isinstance(max_upload_bytes, int) or isinstance(max_upload_bytes, bool) or max_upload_bytes < 1
-        ):
-            raise HTTPException(
-                status_code=503,
-                detail="Upload limits are not configured for this subscription plan. Contact CompatFlow support.",
-            )
-        return {
-            "access_type": "subscription",
-            "plan_code": plan.code,
-            "max_records": settings.import_max_records,
-            "max_upload_bytes": max_upload_bytes,
-        }
-
-    approved = db.scalar(
-        select(DemoAccessRequest.id).where(
-            DemoAccessRequest.email == current.identity.email,
-            DemoAccessRequest.status == "approved",
-        ).limit(1)
-    )
-    if approved is not None:
-        return {
-            "access_type": "demo",
-            "max_records": settings.import_max_records,
-            "max_upload_bytes": 5 * 1024 * 1024,
-        }
-    raise HTTPException(status_code=403, detail="Approved demo access or an active CSV-validation subscription is required.")
+    """Apply global technical safety limits, never commercial plan limits."""
+    return {
+        "access_type": "authenticated",
+        "max_records": settings.import_max_records,
+        "max_upload_bytes": settings.import_max_upload_bytes,
+    }
