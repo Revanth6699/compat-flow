@@ -382,7 +382,7 @@ def accept_invitation(
         email=identity.email,
         role=invitation.role,
         is_active=True,
-        account_type="demo",
+        account_type="customer",
     )
     invitation.accepted_at = now
     db.add(profile)
