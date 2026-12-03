@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import AuthenticatedUser, get_current_user, is_platform_admin, resolve_import_limits, require_verified_supabase_email
 from app.core.config import settings
 from app.core.database import get_db, set_rls_public_demo_request
-from app.models import DemoAccessRequest, Organization, Review, Subscription, User
+from app.models import DemoAccessRequest, Organization, Review, User
 from app.api.gmail_notifications import notify_demo_request
 
 logger = logging.getLogger(__name__)
@@ -271,14 +271,10 @@ def platform_admin_overview(
         "users": count(User),
         "active_users": int(db.scalar(select(func.count()).select_from(User).where(User.is_active.is_(True))) or 0),
         "organizations": count(Organization),
-        "subscriptions": count(Subscription),
-        "active_subscriptions": int(db.scalar(select(func.count()).select_from(Subscription).where(Subscription.status.in_(("active", "trialing")))) or 0),
         "reviews": count(Review),
         "demo_requests": count(DemoAccessRequest),
         "pending_demo_requests": int(db.scalar(select(func.count()).select_from(DemoAccessRequest).where(DemoAccessRequest.status == "pending")) or 0),
         "approved_demo_requests": int(db.scalar(select(func.count()).select_from(DemoAccessRequest).where(DemoAccessRequest.status == "approved")) or 0),
         "complaints": None,
         "complaints_note": "Complaint tracking is not implemented yet.",
-        "subscription_usage": None,
-        "subscription_usage_note": "Monthly validation/storage usage is not yet persisted as a usage ledger, so usage totals are unavailable.",
     }
