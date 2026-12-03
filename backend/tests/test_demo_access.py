@@ -33,7 +33,7 @@ def client_factory():
     def make_client(db):
         current = SimpleNamespace(
             identity=SimpleNamespace(email="approved@example.com"),
-            profile=SimpleNamespace(organization_id=uuid4(), id=uuid4()),
+            profile=SimpleNamespace(organization_id=uuid4(), id=uuid4(), account_type="subscriber" if db.subscribed else "demo"),
         )
         app.dependency_overrides[get_current_user] = lambda: current
         app.dependency_overrides[get_db] = lambda: db
@@ -61,7 +61,7 @@ def test_unapproved_user_cannot_use_stateless_preview(client_factory):
     assert "Approved demo access" in response.json()["detail"]
 
 
-def test_subscribed_user_uses_subscription_validation_route(client_factory):
+def test_authenticated_customer_uses_validation_route_without_subscription(client_factory):
     with client_factory(FakeDb(subscribed=True)) as client:
         response = client.post("/api/v1/catalog/import/validate", files=csv_file())
     assert response.status_code == 200
